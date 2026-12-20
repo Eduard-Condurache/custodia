@@ -17,6 +17,8 @@ const MIME_EXTENSIONS = { 'application/pdf': 'pdf', 'image/jpeg': 'jpg', 'image/
 const MAX_FILE_BYTES = 20480 * 1024;
 const DIR = Directory.Library, ROOT = 'custodia', DB_FILE = 'database.sqlite', DB_TEMP = 'database.sqlite.tmp';
 const native = Capacitor.isNativePlatform();
+// Safari su iPhone/iPad (app aggiunta alla schermata Home): i file passano dal foglio di condivisione.
+const iosWeb = !native && (/iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1));
 const LINK = '"document_id" integer, "created_at" datetime, "updated_at" datetime, foreign key("document_id") references "documents"("id") on delete set null';
 const SCHEMA = [
   'create table if not exists "documents" ("id" integer primary key autoincrement not null, "title" varchar not null, "category" varchar not null, "date" date not null, "expires_on" date, "tags" varchar, "notes" text, "file_path" varchar not null, "file_name" varchar not null, "mime_type" varchar not null, "file_size" integer not null, "created_at" datetime, "updated_at" datetime, "health_type" varchar, "provider" varchar)',
@@ -71,6 +73,7 @@ function prepare(database) {
   database.run('pragma foreign_keys = on');
 }
 async function load() {
+  if (!native) navigator.storage?.persist?.().catch(() => {}); // chiede a Safari di non svuotare l'archivio
   SQL ||= await initSqlJs({ wasmBinary: await (await fetch(wasmUrl)).arrayBuffer() });
   // Un file temporaneo senza database definitivo è un salvataggio interrotto dopo la scrittura: è completo.
   const source = await exists(DB_FILE) ? DB_FILE : await exists(DB_TEMP) ? DB_TEMP : null;
@@ -170,10 +173,18 @@ async function shareableCopy(row) {
   try { await Filesystem.mkdir({ directory: Directory.Cache, path: 'custodia-condivisi', recursive: true }); } catch {}
   return (await Filesystem.copy({ from: ROOT + '/' + row.file_path, to: path, directory: DIR, toDirectory: Directory.Cache })).uri;
 }
-function browserDownload(bytes, name, type) {
+// Restituisce false solo se l'utente annulla la condivisione.
+async function browserDownload(bytes, name, type) {
+  if (iosWeb) {
+    const files = [new File([bytes], name, { type })];
+    if (navigator.canShare?.({ files })) {
+      try { await navigator.share({ files }); return true; } catch (error) { if (error?.name === 'AbortError') return false; }
+    }
+  }
   const url = URL.createObjectURL(new Blob([bytes], { type })), a = document.createElement('a');
   a.href = url; a.download = name; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 10000);
+  return true;
 }
 async function browserUrl(row) {
   if (previewObjectUrl) URL.revokeObjectURL(previewObjectUrl);
@@ -182,7 +193,7 @@ async function browserUrl(row) {
 
 export default {
   platform: 'device',
-  inlinePdf: !native, // WKWebView mostra solo la prima pagina dei PDF incorporati: su iPhone si apre con Anteprima
+  inlinePdf: !native && !iosWeb, // su iPhone i PDF incorporati mostrano solo la prima pagina: si aprono a parte
   list() {
     return exclusive(async () => {
       await ready();
@@ -243,7 +254,7 @@ export default {
       }
       files['LEGGIMI.txt'] = strToU8('Backup Custodia, versione 1\nCreato: ' + stamp.toISOString() + '\n\nPer ripristinare sull’iPhone: apri Custodia, scorri in fondo e scegli «Ripristina». Sul computer: ferma l’app, sostituisci database/database.sqlite con database.sqlite e copia documents in storage/app/private/documents.\nIl backup contiene dati personali e non è cifrato.\n');
       const zip = zipSync(files, { level: 0 }); // PDF e immagini sono già compressi
-      if (!native) { browserDownload(zip, name, 'application/zip'); return 'Backup scaricato: database e allegati inclusi.'; }
+      if (!native) return !await browserDownload(zip, name, 'application/zip') ? 'Backup annullato.' : iosWeb ? 'Backup pronto: conservalo in File o su un altro dispositivo.' : 'Backup scaricato: database e allegati inclusi.';
       await writeBytes(name, zip, Directory.Cache);
       const { uri } = await Filesystem.getUri({ directory: Directory.Cache, path: name });
       try { await Share.share({ title: name, files: [uri] }); } catch (error) { if (!/cancel/i.test(error?.message || '')) throw failure('Impossibile condividere il backup.'); return 'Backup annullato.'; } finally { try { await Filesystem.deleteFile({ directory: Directory.Cache, path: name }); } catch {} }
@@ -288,6 +299,7 @@ export default {
   async open(doc) {
     await ready();
     const row = documentRow(doc.id);
+    if (iosWeb) { await browserDownload(await readBytes(row.file_path), safeName(row.file_name), row.mime_type); return; }
     if (!native) { window.open(await browserUrl(row), '_blank'); return; }
     await FileViewer.openDocumentFromLocalPath({ path: await shareableCopy(row) });
   },
@@ -295,7 +307,7 @@ export default {
   async download(id) {
     await ready();
     const row = documentRow(id);
-    if (!native) { browserDownload(await readBytes(row.file_path), row.file_name, row.mime_type); return; }
+    if (!native) { await browserDownload(await readBytes(row.file_path), safeName(row.file_name), row.mime_type); return; }
     try { await Share.share({ title: row.title, files: [await shareableCopy(row)] }); } catch (error) { if (!/cancel/i.test(error?.message || '')) throw failure('Impossibile condividere il documento.'); }
   },
 };

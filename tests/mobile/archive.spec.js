@@ -104,3 +104,34 @@ test('archivio sul dispositivo: salvataggio, persistenza, backup e ripristino', 
   await page.screenshot({ path: 'test-results/app-iphone-documenti.png' });
   expect(errors).toEqual([]);
 });
+
+test('installata da Safari su iPhone: si apre offline e consegna i file dal foglio di condivisione', async ({ browser }) => {
+  const context = await browser.newContext({ viewport: { width: 390, height: 844 }, userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1' });
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    window.shared = [];
+    navigator.canShare = data => Boolean(data?.files?.length);
+    navigator.share = async data => { window.shared.push(data.files[0].name + ':' + data.files[0].type); };
+  });
+  await page.goto('/#documents');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+
+  const form = await addDocument(page, 'Contratto', { name: 'contratto.pdf', mimeType: 'application/pdf', buffer: pdf });
+  await expect(form).not.toBeVisible();
+
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.getByRole('button', { name: 'Contratto', exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Contratto', exact: true }).click();
+  const detail = page.getByRole('dialog', { name: 'Contratto' });
+  await expect(detail.locator('iframe')).toHaveCount(0);
+  await detail.getByRole('button', { name: 'Apri il PDF' }).click();
+  await expect.poll(() => page.evaluate(() => window.shared)).toEqual(['contratto.pdf:application/pdf']);
+  await detail.locator('.modal-footer').getByRole('button', { name: 'Chiudi' }).click();
+  await page.getByRole('button', { name: 'Backup', exact: true }).click();
+  await expect(page.getByRole('status')).toContainText('Backup pronto');
+  expect(await page.evaluate(() => window.shared[1])).toMatch(/^custodia-backup-.*\.zip:application\/zip$/);
+  await context.close();
+});

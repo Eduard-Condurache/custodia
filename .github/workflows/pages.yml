@@ -1,0 +1,38 @@
+# Pubblica l'app (solo interfaccia, nessun dato) su GitHub Pages: dall'iPhone si apre in Safari
+# e si aggiunge alla schermata Home. Richiede Pages attivo con sorgente "GitHub Actions".
+name: Pages
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['resources/**', 'package*.json', 'vite.mobile.config.js', '.github/workflows/pages.yml']
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run build:mobile
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: resources/mobile/dist
+      - id: deployment
+        uses: actions/deploy-pages@v4
