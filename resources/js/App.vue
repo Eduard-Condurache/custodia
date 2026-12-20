@@ -1,7 +1,9 @@
 <script setup>
-import { ref, computed, onMounted, nextTick } from 'vue';
+import { ref, computed, onMounted, nextTick, defineAsyncComponent } from 'vue';
 import api from '#api';
-import { Archive, LayoutDashboard, Files, HeartPulse, CalendarDays, Wallet, Download, Plus, Search, ArrowUpRight, ChevronLeft, ChevronRight, X, Pencil, Trash2, FileText, ShieldCheck, FolderOpen, Check, LoaderCircle, HardDrive, UserRound, House, BriefcaseBusiness, Folder, Sun, Moon, Upload } from 'lucide-vue-next';
+import { photoToPage, pagesToFile } from './scan';
+const PdfPages = defineAsyncComponent(() => import('./components/PdfPages.vue'));
+import { Archive, LayoutDashboard, Files, HeartPulse, CalendarDays, Wallet, Download, Plus, Search, ArrowUpRight, ChevronLeft, ChevronRight, X, Pencil, Trash2, FileText, ShieldCheck, FolderOpen, Check, LoaderCircle, HardDrive, UserRound, House, BriefcaseBusiness, Folder, Sun, Moon, Upload, Camera } from 'lucide-vue-next';
 
 const nav = [
   { id: 'dashboard', label: 'Panoramica', icon: LayoutDashboard },
@@ -73,19 +75,32 @@ const previewDocument = computed(() => detail.value ? detail.value.type === 'doc
 const previewFailed = ref(false);
 const previewExpanded = ref(false), previewSrc = ref('');
 const onDevice = api.platform === 'device';
+const cameraInput = ref(null), fileInput = ref(null), scanPages = ref([]), scanBusy = ref(false);
 const restoreDialog = ref(null), restoreInput = ref(null), restoreFile = ref(null), restoreBusy = ref(false);
 const legacyHealth = computed(() => data.value.health.filter(record => !record.document_id));
 
 async function openForm(type, row = null) {
-  resource.value = type; errors.value = {}; file.value = null; formKey.value++;
+  resource.value = type; errors.value = {}; file.value = null; clearScan(); formKey.value++;
   form.value = row ? { ...row, starts_at: row.starts_at?.replace(' ','T').slice(0,16), amount: row.amount_cents ? (row.amount_cents/100).toFixed(2) : '' } :
     { title:'', category:type==='transactions' ? 'Altro' : type==='documents' && filter.value ? filter.value : 'Personali', date:today, expires_on:'', tags:'', notes:'', health_type:'', type:type==='health' ? 'Visita' : 'expense', provider:'', document_id:'', starts_at:today+'T09:00', location:'', status:'planned', amount:'' };
   await nextTick(); dialog.value.showModal();
 }
+function clearScan() { scanPages.value.forEach(page => URL.revokeObjectURL(page.url)); scanPages.value = []; }
+function removeScanPage(index) { URL.revokeObjectURL(scanPages.value[index].url); scanPages.value.splice(index, 1); }
+function chooseFile(event) { file.value = event.target.files[0] || null; event.target.value = ''; if (file.value) clearScan(); }
+async function addScanPage(event) {
+  const photo = event.target.files[0]; event.target.value = '';
+  if (!photo) return;
+  scanBusy.value = true; errors.value = {};
+  try { scanPages.value.push(await photoToPage(photo)); file.value = null; }
+  catch { errors.value = { file:['Impossibile leggere la foto. Riprova.'] }; }
+  finally { scanBusy.value = false; }
+}
+async function scan() { await openForm('documents'); cameraInput.value?.click(); }
 async function save() {
   saving.value = true; errors.value = {};
   try {
-    await api.save(resource.value, form.value, file.value);
+    await api.save(resource.value, form.value, scanPages.value.length ? pagesToFile(scanPages.value, form.value.title) : file.value);
     dialog.value.close(); toast('Salvato nel tuo archivio.'); await refresh();
   } catch(e) { errors.value = Object.keys(e.errors || {}).length ? e.errors : { general:[e.message] }; }
   finally { saving.value = false; }
@@ -96,7 +111,7 @@ async function showDetail(row,type) {
   if (doc) api.previewUrl(doc).then(url => { if (previewDocument.value?.id === doc.id) previewSrc.value = url; }).catch(() => previewFailed.value = true);
 }
 function download(event,id) { if (!api.download) return; event.preventDefault(); api.download(id).catch(e => error.value = e.message); }
-function openDocument(doc) { api.open(doc).catch(e => error.value = e.message); }
+function deleteDetail() { const {row,type} = detail.value; detailDialog.value.close(); confirmDelete(row,type); }
 function editDetail() { const {row,type} = detail.value; detailDialog.value.close(); openForm(type,row); }
 async function confirmDelete(row,type) { pendingDelete.value = {row,type}; await nextTick(); deleteDialog.value.showModal(); }
 async function remove() {
@@ -130,11 +145,12 @@ async function restore() {
     </aside>
     <main>
       <header class="topbar"><span>Il mio spazio <span class="breadcrumb">/ {{ nav.find(n=>n.id===active)?.label }}</span></span><div class="topbar-actions"><button class="theme-toggle" @click="toggleTheme" :aria-label="theme==='dark' ? 'Attiva tema chiaro' : 'Attiva tema scuro'" :title="theme==='dark' ? 'Attiva tema chiaro' : 'Attiva tema scuro'"><Sun v-if="theme==='dark'" :size="20" aria-hidden="true" /><Moon v-else :size="20" aria-hidden="true" /><span>{{ theme==='dark' ? 'Tema chiaro' : 'Tema scuro' }}</span></button><span class="today">{{ formatDate(today) }}<span class="avatar">IO</span></span></div></header>
-      <div class="workspace">
+      <div class="workspace" :data-view="active">
         <div v-if="error" class="alert" role="alert">{{ error }} <button @click="refresh">Riprova</button></div>
         <div class="page-heading"><div><div class="eyebrow">{{ active==='dashboard' ? 'TUTTO SOTTO CONTROLLO' : nav.find(n=>n.id===active)?.label.toUpperCase() }}</div><h1>{{ titles[active] }}</h1><p>{{ subtitles[active] }}</p></div><button class="primary" @click="openForm(active==='dashboard' ? 'documents' : active)" :disabled="loading"><Plus :size="18" />{{ active==='dashboard' || active==='documents' ? 'Aggiungi documento' : active==='health' ? 'Aggiungi registrazione' : active==='appointments' ? 'Nuovo appuntamento' : 'Nuovo movimento' }}</button></div>
         <div v-if="loading" class="loading-state"><LoaderCircle class="spin" />Apertura del tuo archivio…</div>
         <template v-else-if="active==='dashboard'">
+          <div v-if="onDevice" class="quick-actions" aria-label="Azioni rapide"><button @click="scan"><Camera :size="22" aria-hidden="true" />Scansiona</button><button @click="openForm('documents')"><FileText :size="22" aria-hidden="true" />Documento</button><button @click="openForm('appointments')"><CalendarDays :size="22" aria-hidden="true" />Impegno</button><button @click="openForm('transactions')"><Wallet :size="22" aria-hidden="true" />Movimento</button></div>
           <section class="stats" aria-label="Riepilogo archivio">
             <article class="stat"><div class="stat-top"><span>Documenti archiviati</span><Files :size="19" /></div><strong>{{ data.documents.length }}</strong><span class="stat-foot">Tutto a portata di mano</span></article>
             <article class="stat"><div class="stat-top"><span>Prossimi appuntamenti</span><CalendarDays :size="19" /></div><strong>{{ upcoming.length }}</strong><span class="stat-foot">{{ upcoming[0] ? 'Il prossimo: '+formatDate(upcoming[0].starts_at) : 'La tua agenda è libera' }}</span></article>
@@ -185,7 +201,13 @@ async function restore() {
             <label v-if="resource==='transactions'">Importo (€) *<input v-model="form.amount" type="number" min="0.01" max="999999999.99" step="0.01" required placeholder="0,00" /></label>
             <label v-if="resource==='transactions'">Categoria *<select v-model="form.category"><option v-for="c in moneyCategories" :key="c">{{ c }}</option></select></label>
           </div>
-          <template v-if="resource==='documents'"><div class="form-grid"><label>Scadenza<input v-model="form.expires_on" type="date" :min="form.date" /></label><label>Tag<input v-model="form.tags" maxlength="255" placeholder="Es. dentista, controllo" /></label></div><label class="upload-area"><FileText :size="26" /><strong>{{ file ? file.name : form.file_name || 'Scegli il documento da archiviare' }}</strong><small>PDF, JPG, PNG o WebP · massimo 20 MB{{ form.id ? ' · lascia vuoto per mantenere il file attuale' : '' }}</small><input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" :required="!form.id" @change="file=$event.target.files[0] || null" /></label></template>
+          <template v-if="resource==='documents'"><div class="form-grid"><label>Scadenza<input v-model="form.expires_on" type="date" :min="form.date" /></label><label>Tag<input v-model="form.tags" maxlength="255" placeholder="Es. dentista, controllo" /></label></div><div v-if="onDevice" class="capture">
+            <div class="capture-actions"><button type="button" class="secondary" :disabled="scanBusy" @click="cameraInput.click()"><Camera :size="20" aria-hidden="true" />{{ scanBusy ? 'Elaborazione…' : scanPages.length ? 'Aggiungi pagina' : 'Scansiona' }}</button><button type="button" class="secondary" @click="fileInput.click()"><FolderOpen :size="20" aria-hidden="true" />File o foto</button></div>
+            <input ref="cameraInput" type="file" accept="image/*" capture="environment" hidden aria-label="Fotografa una pagina" @change="addScanPage" />
+            <input ref="fileInput" type="file" accept=".pdf,.jpg,.jpeg,.png,.webp,image/*,application/pdf" hidden aria-label="Scegli il documento" @change="chooseFile" />
+            <ol v-if="scanPages.length" class="scan-pages" aria-label="Pagine acquisite"><li v-for="(page,index) in scanPages" :key="page.url"><img :src="page.url" :alt="'Pagina '+(index+1)" /><span>{{ index+1 }}</span><button type="button" :aria-label="'Rimuovi pagina '+(index+1)" @click="removeScanPage(index)"><X :size="16" /></button></li></ol>
+            <small>{{ scanPages.length ? (scanPages.length===1 ? '1 pagina acquisita: verrà salvata come immagine.' : scanPages.length+' pagine acquisite: verranno unite in un PDF.') : file ? file.name : form.id ? 'Allegato attuale: '+form.file_name+'. Aggiungine uno nuovo solo per sostituirlo.' : 'Fotografa il documento, anche su più pagine, oppure scegli un PDF o un’immagine (massimo 20 MB).' }}</small>
+          </div><label v-else class="upload-area"><FileText :size="26" /><strong>{{ file ? file.name : form.file_name || 'Scegli il documento da archiviare' }}</strong><small>PDF, JPG, PNG o WebP · massimo 20 MB{{ form.id ? ' · lascia vuoto per mantenere il file attuale' : '' }}</small><input type="file" accept=".pdf,.jpg,.jpeg,.png,.webp" :required="!form.id" @change="file=$event.target.files[0] || null" /></label></template>
           <div v-if="resource==='documents' && form.category==='Salute'" class="form-grid"><label>Tipo sanitario<select v-model="form.health_type"><option value="">Non specificato</option><option>Visita</option><option>Prescrizione</option><option>Referto</option><option>Esame</option></select></label><label>Medico o struttura<input v-model="form.provider" maxlength="255" placeholder="Es. Dott. Rossi" /></label></div>
           <label v-if="resource==='health'">Medico o struttura<input v-model="form.provider" maxlength="255" placeholder="Es. Dott. Rossi · Ambulatorio" /></label>
           <label v-if="resource==='appointments'">Luogo<input v-model="form.location" maxlength="255" placeholder="Indirizzo o struttura" /></label>
@@ -200,7 +222,7 @@ async function restore() {
     <dialog ref="detailDialog" class="modal document-dialog" :class="{'preview-expanded':previewExpanded}" aria-labelledby="detail-title"><template v-if="detail"><div class="modal-heading"><div><div class="eyebrow">{{ singular[detail.type] }}</div><h2 id="detail-title">{{ detail.row.title }}</h2></div><button class="icon-button" aria-label="Chiudi" @click="detailDialog.close()"><X :size="21" /></button></div><div class="form-body details">
           <figure v-if="previewDocument && ['application/pdf','image/jpeg','image/png','image/webp'].includes(previewDocument.mime_type)" class="image-preview">
             <div class="preview-toolbar"><strong>{{ previewDocument.mime_type==='application/pdf' ? 'Anteprima PDF' : 'Anteprima immagine' }}</strong><button class="secondary" :aria-pressed="previewExpanded" @click="previewExpanded=!previewExpanded">{{ previewExpanded ? 'Riduci anteprima' : 'Ingrandisci anteprima' }}</button></div>
-            <button v-if="!previewFailed && previewDocument.mime_type==='application/pdf' && !api.inlinePdf" class="secondary open-document" @click="openDocument(previewDocument)"><FileText :size="18" />Apri il PDF</button>
+            <PdfPages v-if="!previewFailed && previewDocument.mime_type==='application/pdf' && !api.inlinePdf" :key="previewDocument.id" :load="() => api.fileBytes(previewDocument)" @error="previewFailed=true" />
             <iframe v-else-if="!previewFailed && previewSrc && previewDocument.mime_type==='application/pdf'" :key="previewDocument.id" :src="previewSrc+'#view=FitH'" :title="'Anteprima PDF di '+previewDocument.title" @error="previewFailed=true"></iframe>
             <img v-else-if="!previewFailed && previewSrc" :key="previewDocument.id" :src="previewSrc" :alt="'Anteprima di '+previewDocument.title" @error="previewFailed=true" />
             <p v-else-if="!previewFailed" class="muted">Apertura anteprima…</p>
@@ -208,6 +230,6 @@ async function restore() {
           </figure>
           <div v-if="detail.row.health_type"><span>Tipo sanitario</span><strong>{{ detail.row.health_type }}</strong></div>
           <div v-for="record in detail.type==='documents' ? data.health.filter(h => Number(h.document_id)===detail.row.id) : []" :key="record.id" class="legacy-note"><span>Annotazione sanitaria precedente · {{ record.type }} · {{ formatDate(record.date) }}</span><strong>{{ record.title }}</strong><p v-if="record.provider">{{ record.provider }}</p><p class="notes">{{ record.notes }}</p><button class="text-link" @click="detailDialog.close(); openForm('health',record)">Modifica annotazione</button></div>
-          <div><span>Data</span><strong>{{ formatDate(detail.row.date || detail.row.starts_at,detail.type==='appointments') }}</strong></div><div><span>Categoria / tipo / stato</span><strong>{{ detail.row.category || statuses[detail.row.status] || detail.row.type }}</strong></div><div v-if="detail.row.amount_cents"><span>Importo</span><strong>{{ detail.row.type==='income' ? '+' : '−' }} {{ euro(detail.row.amount_cents) }}</strong></div><div v-if="detail.row.expires_on"><span>Scadenza</span><strong>{{ formatDate(detail.row.expires_on) }}</strong></div><div v-if="detail.row.provider || detail.row.location"><span>{{ detail.row.provider ? 'Medico o struttura' : 'Luogo' }}</span><strong>{{ detail.row.provider || detail.row.location }}</strong></div><div v-if="detail.row.tags"><span>Tag</span><strong>{{ detail.row.tags }}</strong></div><div><span>Note</span><p class="notes">{{ detail.row.notes || 'Nessuna nota aggiunta.' }}</p></div><a v-if="detail.type==='documents' || linked(detail.row)" class="secondary download-detail" :href="api.downloadHref(detail.type==='documents' ? detail.row.id : detail.row.document_id)" @click="download($event,detail.type==='documents' ? detail.row.id : detail.row.document_id)"><Download :size="18" />{{ detail.row.file_name || linked(detail.row)?.title }}</a></div><div class="modal-footer"><button class="secondary" @click="detailDialog.close()">Chiudi</button><button class="primary" @click="editDetail"><Pencil :size="16" />Modifica</button></div></template></dialog>
+          <div><span>Data</span><strong>{{ formatDate(detail.row.date || detail.row.starts_at,detail.type==='appointments') }}</strong></div><div><span>Categoria / tipo / stato</span><strong>{{ detail.row.category || statuses[detail.row.status] || detail.row.type }}</strong></div><div v-if="detail.row.amount_cents"><span>Importo</span><strong>{{ detail.row.type==='income' ? '+' : '−' }} {{ euro(detail.row.amount_cents) }}</strong></div><div v-if="detail.row.expires_on"><span>Scadenza</span><strong>{{ formatDate(detail.row.expires_on) }}</strong></div><div v-if="detail.row.provider || detail.row.location"><span>{{ detail.row.provider ? 'Medico o struttura' : 'Luogo' }}</span><strong>{{ detail.row.provider || detail.row.location }}</strong></div><div v-if="detail.row.tags"><span>Tag</span><strong>{{ detail.row.tags }}</strong></div><div><span>Note</span><p class="notes">{{ detail.row.notes || 'Nessuna nota aggiunta.' }}</p></div><a v-if="detail.type==='documents' || linked(detail.row)" class="secondary download-detail" :href="api.downloadHref(detail.type==='documents' ? detail.row.id : detail.row.document_id)" @click="download($event,detail.type==='documents' ? detail.row.id : detail.row.document_id)"><Download :size="18" />{{ detail.row.file_name || linked(detail.row)?.title }}</a></div><div class="modal-footer"><button v-if="onDevice" class="secondary delete-detail" @click="deleteDetail"><Trash2 :size="16" />Elimina</button><button class="secondary" @click="detailDialog.close()">Chiudi</button><button class="primary" @click="editDetail"><Pencil :size="16" />Modifica</button></div></template></dialog>
   </div>
 </template>

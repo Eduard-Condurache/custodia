@@ -4,7 +4,6 @@
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
 import { Share } from '@capacitor/share';
-import { FileViewer } from '@capacitor/file-viewer';
 import initSqlJs from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm-browser.wasm?url';
 import { zipSync, unzipSync, strToU8 } from 'fflate';
@@ -127,7 +126,7 @@ function validate(resource, form, file, id) {
     text('tags', 255);
     choice('health_type', HEALTH_TYPES, false);
     text('provider', 255);
-    if (!file && !id) fail('file', 'Questo campo è obbligatorio.');
+    if (!file && !id) fail('file', 'Scansiona il documento oppure scegli un file.');
     else if (file && file.size > MAX_FILE_BYTES) fail('file', 'Il file deve essere al massimo di 20 MB.');
   } else {
     const linked = text('document_id', 20);
@@ -296,12 +295,9 @@ export default {
     const row = documentRow(doc.id);
     return native ? Capacitor.convertFileSrc((await Filesystem.getUri(location(row.file_path))).uri) : browserUrl(row);
   },
-  async open(doc) {
+  async fileBytes(doc) {
     await ready();
-    const row = documentRow(doc.id);
-    if (iosWeb) { await browserDownload(await readBytes(row.file_path), safeName(row.file_name), row.mime_type); return; }
-    if (!native) { window.open(await browserUrl(row), '_blank'); return; }
-    await FileViewer.openDocumentFromLocalPath({ path: await shareableCopy(row) });
+    return readBytes(documentRow(doc.id).file_path);
   },
   downloadHref() { return '#'; },
   async download(id) {

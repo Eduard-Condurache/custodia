@@ -1,17 +1,132 @@
-/* Adattamenti per l'app iPhone: aree sicure (notch, barra Home) e comportamento touch. */
+/* App per telefono: aree sicure (notch, barra Home), comandi a portata di pollice,
+   elenchi a schede e moduli a tutto schermo. Vale solo per la build mobile. */
 html{-webkit-text-size-adjust:100%}
 body{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none}
 .sidebar{padding-top:calc(34px + env(safe-area-inset-top));padding-left:max(18px,env(safe-area-inset-left))}
 .topbar{padding-right:max(18px,env(safe-area-inset-right))}
 .workspace{padding-bottom:calc(28px + env(safe-area-inset-bottom));padding-right:max(18px,env(safe-area-inset-right))}
-.toast{margin-bottom:env(safe-area-inset-bottom)}
 .modal{max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px)}
-.workspace-footer{flex-wrap:wrap}
 .restore-backup{display:inline-flex;align-items:center;gap:6px;margin-left:14px}
-.open-document{display:inline-flex;align-items:center;gap:8px;margin:18px auto}
 /* Sotto i 16px Safari ingrandisce la pagina quando un campo riceve il focus. */
 input,select,textarea{font-size:max(16px,1em)}
+
+/* Lettore PDF interno */
+.pdf-pages{display:grid;gap:10px}
+.pdf-canvas-list{display:grid;gap:10px}
+.pdf-canvas-list canvas{display:block;width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:6px}
+.pdf-count{margin:0;font-size:13px;color:var(--ink-muted)}
+
+/* Acquisizione documenti */
+.capture{display:grid;gap:12px}
+.capture-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.capture-actions button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:52px;font-size:16px}
+.capture small{color:var(--ink-muted);font-size:14px;line-height:1.4}
+.scan-pages{display:flex;gap:10px;overflow-x:auto;margin:0;padding:2px 2px 6px;list-style:none}
+.scan-pages li{position:relative;flex:0 0 auto}
+.scan-pages img{display:block;width:84px;height:112px;object-fit:cover;border-radius:8px;border:1px solid var(--line)}
+.scan-pages span{position:absolute;left:6px;bottom:6px;min-width:22px;padding:2px 6px;border-radius:999px;background:var(--surface);color:var(--ink);font-size:12px;font-weight:650;text-align:center}
+.scan-pages button{position:absolute;top:-6px;right:-6px;display:grid;place-items:center;width:30px;height:30px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--danger)}
+
+/* Azioni rapide della panoramica */
+.quick-actions{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px}
+.quick-actions button{display:grid;justify-items:center;gap:6px;padding:14px 4px;border-radius:14px;border:1px solid var(--line);background:var(--surface);color:var(--ink);font-size:13px;font-weight:600}
+.quick-actions button:first-child{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.quick-actions svg{color:var(--accent)}
+.quick-actions button:first-child svg{color:inherit}
+.delete-detail{display:inline-flex;align-items:center;gap:6px;color:var(--danger);margin-right:auto}
+
 @media(max-width:760px){
-  .sidebar{padding-top:calc(18px + env(safe-area-inset-top));padding-right:max(18px,env(safe-area-inset-right))}
-  .topbar,.workspace{padding-left:max(18px,env(safe-area-inset-left))}
+  /* Intestazione compatta */
+  html[data-theme] .sidebar{position:static;width:auto;padding:calc(10px + env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 6px max(16px,env(safe-area-inset-left));border:0;background:var(--page)}
+  html[data-theme] .brand{font-size:23px;margin:0;gap:10px;min-height:44px}
+  .brand-symbol{width:34px;height:34px}
+  .brand small{display:none}
+  html[data-theme] .topbar{position:absolute;top:calc(10px + env(safe-area-inset-top));right:max(12px,env(safe-area-inset-right));height:44px;padding:0;border:0;background:transparent}
+  .topbar>span:first-child{display:none}
+
+  /* Barra di navigazione in basso */
+  html[data-theme] .sidebar nav{position:fixed;z-index:4;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(4,1fr);gap:2px;overflow:visible;padding:6px max(8px,env(safe-area-inset-right)) calc(6px + env(safe-area-inset-bottom)) max(8px,env(safe-area-inset-left));background:var(--surface);border-top:1px solid var(--line);box-shadow:0 -4px 18px #0000000d}
+  html[data-theme] .sidebar nav a{flex-direction:column;justify-content:center;gap:3px;min-height:52px;padding:6px 2px;border-radius:12px;font-size:11px;font-weight:600;white-space:nowrap}
+  .sidebar nav svg{width:23px;height:23px}
+
+  /* Contenuto */
+  html[data-theme] .workspace{padding:6px max(16px,env(safe-area-inset-right)) calc(150px + env(safe-area-inset-bottom)) max(16px,env(safe-area-inset-left))}
+  .page-heading{margin-bottom:16px;gap:4px}
+  .page-heading .eyebrow{display:none}
+  html[data-theme] .page-heading h1{font-size:26px;margin:0}
+  html[data-theme] .page-heading p{font-size:15px;margin:4px 0 0}
+  /* Pulsante principale sempre sotto il pollice */
+  html[data-theme] .page-heading .primary{position:fixed;z-index:4;right:max(16px,env(safe-area-inset-right));bottom:calc(76px + env(safe-area-inset-bottom));min-height:54px;padding:0 20px;border-radius:999px;font-size:16px;box-shadow:0 8px 24px #00000038}
+  .toast{bottom:calc(142px + env(safe-area-inset-bottom));max-width:calc(100vw - 32px)}
+  .stats{gap:10px;margin:0 0 16px}
+  html[data-theme] .stat{min-height:0;padding:14px}
+  .dashboard-grid{gap:14px}
+  html[data-theme] .panel-heading{padding:16px}
+  .quick-actions{gap:8px}
+  /* In panoramica le azioni rapide sostituiscono il pulsante flottante */
+  html[data-theme] .workspace[data-view="dashboard"] .page-heading .primary{display:none}
+  html[data-theme] .finance-stats{grid-template-columns:1fr 1fr}
+  .finance-stats .accent-stat{grid-column:1/-1}
+  html[data-theme] .finance-stats .stat>strong{font-size:22px}
+
+  /* Filtri */
+  html[data-theme] .document-tabs{flex-wrap:nowrap;overflow-x:auto;gap:6px;padding:12px 12px 4px;scrollbar-width:none}
+  .document-tabs::-webkit-scrollbar{display:none}
+  html[data-theme] .document-tabs button{flex:0 0 auto;min-height:44px;padding:8px 12px;white-space:nowrap}
+  html[data-theme] .toolbar{padding:12px;gap:10px}
+  .toolbar select{width:100%;max-width:none;min-height:46px}
+  .month-switch{width:100%;display:flex;gap:8px}
+  .month-switch label{flex:1}
+  .month-switch input{width:100%;min-height:46px}
+  .month-switch button{min-width:46px;min-height:46px}
+
+  /* Elenchi: una scheda per riga al posto della tabella */
+  .table-wrap{overflow:visible}
+  table,tbody,td{display:block}
+  thead{display:none}
+  html[data-theme] tbody tr{display:grid;grid-template-columns:auto 1fr auto;grid-template-areas:"title title actions" "date badge value";align-items:center;gap:8px 10px;padding:14px 14px 14px 16px;border-top:1px solid var(--line)}
+  html[data-theme] tbody tr:first-child{border-top:0}
+  html[data-theme] td{padding:0;border:0;min-width:0}
+  td:nth-child(1){grid-area:title}
+  td:nth-child(2){grid-area:date;font-size:14px;color:var(--ink-muted)}
+  td:nth-child(3){grid-area:badge}
+  td:nth-child(4){grid-area:value;justify-self:end}
+  td:nth-child(5){grid-area:actions}
+  .title-button{width:100%;min-height:44px}
+  .title-button strong{overflow-wrap:anywhere}
+  .actions{gap:4px}
+  html[data-theme] .actions button{min-width:44px;min-height:44px}
+  html[data-theme] .table-footer{padding:12px 16px}
+
+  /* Calendario: i giorni con impegni mostrano un punto, l'elenco è sotto */
+  html[data-theme] .calendar{padding:0 6px 10px}
+  html[data-theme] .calendar-day{min-height:50px;padding:4px 2px;text-align:center}
+  html[data-theme] .calendar-event{display:inline-block;width:8px;height:8px;margin:4px 1px 0;padding:0;border-radius:50%;font-size:0;pointer-events:none;background:var(--accent)}
+  html[data-theme] .calendar-event.cancelled{background:var(--ink-muted)}
+  html[data-theme] .calendar-event.completed{background:var(--success)}
+
+  /* Moduli e dettagli a tutto schermo, con i pulsanti sempre visibili in basso */
+  html[data-theme] .modal{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;margin:0;border:0;border-radius:0;overflow:hidden}
+  .modal[open]{display:flex;flex-direction:column}
+  .modal>form{display:flex;flex-direction:column;flex:1;min-height:0}
+  html[data-theme] .modal-heading{flex-shrink:0;padding:calc(12px + env(safe-area-inset-top)) 16px 12px}
+  html[data-theme] .modal-heading h2{font-size:20px;margin:0;overflow-wrap:anywhere}
+  html[data-theme] .form-body{flex:1;min-height:0;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:16px;gap:16px}
+  .form-body>.alert{order:-2}
+  .form-body>.capture{order:-1}
+  html[data-theme] .modal-footer{flex-shrink:0;gap:10px;padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+  .modal-footer button{flex:1;min-height:50px;justify-content:center;font-size:16px}
+  .modal-footer .delete-detail{flex:0 0 auto;margin-right:0;padding:0 14px}
+  .icon-button{min-width:44px;min-height:44px}
+  html[data-theme] .small-modal{width:calc(100vw - 32px);height:auto;max-height:calc(100dvh - 64px);margin:auto;border:1px solid var(--line);border-radius:18px}
+  .small-modal .modal-heading{padding-top:18px}
+  .small-modal .modal-footer{padding-bottom:16px}
+  html[data-theme] .image-preview{padding:8px;gap:8px}
+  .preview-toolbar .secondary{display:none}
+  .image-preview img{width:100%;height:auto}
+
+  /* Backup e ripristino come pulsanti veri */
+  html[data-theme] .workspace-footer{gap:10px;margin-top:24px;padding-top:16px}
+  .workspace-footer>svg,.workspace-footer>span{display:none}
+  html[data-theme] .workspace-footer button{flex:1;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;margin:0;border:1px solid var(--control-border);border-radius:12px;background:var(--surface);font-size:15px}
 }
