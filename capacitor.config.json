@@ -1,0 +1,9 @@
+{
+  "appId": "it.custodia.archivio",
+  "appName": "Custodia",
+  "webDir": "resources/mobile/dist",
+  "ios": {
+    "contentInset": "never",
+    "backgroundColor": "#f4f6faff"
+  }
+}

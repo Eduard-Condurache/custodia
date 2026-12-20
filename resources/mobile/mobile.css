@@ -1,0 +1,17 @@
+/* Adattamenti per l'app iPhone: aree sicure (notch, barra Home) e comportamento touch. */
+html{-webkit-text-size-adjust:100%}
+body{-webkit-tap-highlight-color:transparent;overscroll-behavior-y:none}
+.sidebar{padding-top:calc(34px + env(safe-area-inset-top));padding-left:max(18px,env(safe-area-inset-left))}
+.topbar{padding-right:max(18px,env(safe-area-inset-right))}
+.workspace{padding-bottom:calc(28px + env(safe-area-inset-bottom));padding-right:max(18px,env(safe-area-inset-right))}
+.toast{margin-bottom:env(safe-area-inset-bottom)}
+.modal{max-height:calc(100dvh - env(safe-area-inset-top) - env(safe-area-inset-bottom) - 24px)}
+.workspace-footer{flex-wrap:wrap}
+.restore-backup{display:inline-flex;align-items:center;gap:6px;margin-left:14px}
+.open-document{display:inline-flex;align-items:center;gap:8px;margin:18px auto}
+/* Sotto i 16px Safari ingrandisce la pagina quando un campo riceve il focus. */
+input,select,textarea{font-size:max(16px,1em)}
+@media(max-width:760px){
+  .sidebar{padding-top:calc(18px + env(safe-area-inset-top));padding-right:max(18px,env(safe-area-inset-right))}
+  .topbar,.workspace{padding-left:max(18px,env(safe-area-inset-left))}
+}
